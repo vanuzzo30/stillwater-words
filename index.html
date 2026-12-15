@@ -133,6 +133,11 @@ header{display:flex;align-items:center;gap:8px}
 .def b{font-size:22px;text-transform:uppercase;letter-spacing:.02em}
 .def p{margin:4px 0}
 .def i{font-style:normal;font-weight:700;color:var(--trail);margin-right:6px}
+#welc{text-align:center}
+#welc svg{width:120px;height:90px;margin:0 auto 6px}
+#welc h2{font-size:40px}
+#welc .msg{font-size:18px;line-height:1.55;margin:12px 0 8px;opacity:1}
+#welc .sig{font-weight:700;font-size:18px;margin:14px 0 4px}
 #load{position:fixed;inset:0;z-index:40;display:grid;place-items:center;font-weight:700;font-size:18px;color:#1f3540}
 /* particles */
 .p{position:absolute;top:-5vh;will-change:transform}
@@ -223,6 +228,7 @@ header{display:flex;align-items:center;gap:8px}
 <div class="ov" id="achov"><div class="card" id="achc"></div></div>
 <div class="ov" id="modeov"><div class="card" id="modec"></div></div>
 <div class="ov" data-stay id="giftov"><div class="card" id="giftc"></div></div>
+<div class="ov" data-stay id="welcov"><div class="card" id="welc"><svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="60" cy="70" rx="56" ry="14" fill="#5f9a6a"/><path d="M60 70l50 -8 -4 10z" fill="#86afb9"/><path d="M60 64C48 52 46 38 60 24C74 38 72 52 60 64Z" fill="#f2a6bb"/><path d="M60 66C44 62 34 52 32 40C46 42 56 52 60 66Z" fill="#f7c1cf"/><path d="M60 66C76 62 86 52 88 40C74 42 64 52 60 66Z" fill="#f7c1cf"/><path d="M60 66C50 60 44 54 42 48C52 50 58 56 60 66Z M60 66C70 60 76 54 78 48C68 50 62 56 60 66Z" fill="#eb8fa8"/><circle cx="60" cy="58" r="4" fill="#f6d36b"/></svg><h2>Welcome, Kayla</h2><p class="msg">I made this little pond just for you. Take a breath, find some words, and enjoy.</p><p class="sig">Love, Vinnie</p><button class="big" id="welcb">Start playing</button></div></div>
 <div class="ov" id="defov"><div class="card" id="defc"></div></div>
 <div id="toast"></div>
 
@@ -992,18 +998,20 @@ function renderStats(){
   <div class="row"><span>Water ambience</span><button class="tg" id="tamb" aria-pressed="${S.amb}" aria-label="Water ambience"></button></div>
   <div class="row"><span>Music${S.eq.music==='none'?' (get a music pack in the shop)':''}</span><button class="tg" id="tmus" aria-pressed="${S.music}" aria-label="Music"></button></div>
   <button class="big" data-close>Back to the pond</button>
+  <button class="big ghost" id="rewelc">Read Kayla's welcome again</button>
   <button class="big ghost" id="resetb">Reset all progress</button>`;
 }
 $('#menub').onclick=()=>{renderStats();open('statov')};
 let resetArm=0;
 $('#statov').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.id==='rewelc'){close('statov');open('welcov');$('#welcb').onclick=()=>close('welcov');return}
   if(b.id==='tsfx'){S.sfx=!S.sfx;b.setAttribute('aria-pressed',S.sfx);save()}
   if(b.id==='tamb'){S.amb=!S.amb;b.setAttribute('aria-pressed',S.amb);started=true;amb(S.amb);save()}
   if(b.id==='tmus'){S.music=!S.music;b.setAttribute('aria-pressed',S.music);started=true;music();save()}
   if(b.id==='resetb'){
     if(Date.now()-resetArm>3000){resetArm=Date.now();b.textContent='Tap again to erase everything';return}
-    S=fresh();S.login={last:dayKey(),day:1};S.runs.main=gen('main');save();scene();renderLevel();music();close('statov');toast('A fresh start');
+    S=fresh();S.welcomed=1;S.login={last:dayKey(),day:1};S.runs.main=gen('main');save();scene();renderLevel();music();close('statov');toast('A fresh start');
   }
 });
 
@@ -1044,7 +1052,8 @@ async function start(data){
   if(!C()||C().done)S.runs[S.mode]=gen(S.mode);
   renderLevel();hud();if(S.t)save();else{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
   await Promise.race([cloudInit(),new Promise(r=>setTimeout(r,5000))]);
-  loginGift();
+  if(!S.welcomed){open('welcov');$('#welcb').onclick=()=>{S.welcomed=1;save(true);close('welcov');if(!started){started=true;if(S.amb)amb(true);music()}[0,2,4,7,9].forEach((n,k)=>play(n,k*.12,.12));setTimeout(loginGift,400)}}
+  else loginGift();
 }
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
