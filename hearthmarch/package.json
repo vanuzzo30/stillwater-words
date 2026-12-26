@@ -1,0 +1,1 @@
+{"type":"module","private":true,"scripts":{"test":"sh test/run.sh"}}
