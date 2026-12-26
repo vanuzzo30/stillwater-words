@@ -34,6 +34,9 @@ export class Sim {
   addWild() { const n = this.S.players.length; this.S.players.push({ id: n, nation: 'norway', team: 99, color: 6, wild: true, name: 'The wild', alive: true, age: 1, res: { f: 0, w: 0, s: 0, g: 0 }, techs: {}, doct: [], rank: {}, price: {}, gm: 1, pop: 0, cap: 0, stat: { gathered: 0, trained: 0, killed: 0, lost: 0, razed: 0 }, hist: [], ai: null }); this.wild = n; }
   get real() { return this.S.players.filter((p) => !p.wild && !p.raider); }
   label(pass) { const N = this.S.N, L = new Int16Array(N * N), size = [0]; let c = 0; for (let s = 0; s < N * N; s++) { if (L[s] || !pass(s)) continue; L[s] = ++c; size[c] = 0; const q = [s]; while (q.length) { const i = q.pop(), x = i % N; size[c]++; for (const j of [x ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (j >= 0 && j < N * N && !L[j] && pass(j)) { L[j] = c; q.push(j); } } } return [L, size]; }
+  // which land can be walked between. Trees and rocks count as walls until someone clears them
+  relabel() { if (this.resN === this.res.size) return; this.resN = this.res.size; [this.comp, this.compSize] = this.label((i) => this.terr[i] !== T.WATER && this.terr[i] !== T.ROCK && !(this.block[i] && this.res.get(this.occ[i]))); }
+  sides(b) { const L = new Set(), N = this.S.N; for (let y = b.ty - 1; y <= b.ty + b.s; y++) for (let x = b.tx - 1; x <= b.tx + b.s; x++) if (x >= 0 && y >= 0 && x < N && y < N && (x < b.tx || y < b.ty || x === b.tx + b.s || y === b.ty + b.s)) { const c = this.comp[y * N + x]; if (c) L.add(c); } return [...L].sort((p, q) => this.compSize[q] - this.compSize[p]); }
   compAt(x, y) { return this.comp[Math.floor(y) * this.S.N + Math.floor(x)]; }
   grid(u) { return UNITS[u.t].naval ? this.sea : this.block; }
   reset(i) { this.block[i] = this.terr[i] === T.WATER || this.terr[i] === T.ROCK ? 1 : 0; this.sea[i] = this.terr[i] === T.WATER ? 0 : 1; }
@@ -232,7 +235,7 @@ export class Sim {
 
   // ---------- the clock
   step() {
-    const S = this.S; if (S.over) return; S.tick++; S.t += DT; this.pathBudget = 14;
+    const S = this.S; if (S.over) return; S.tick++; S.t += DT; this.pathBudget = 14; if (S.tick % 50 === 1 || this.resN === undefined) this.relabel();
     for (const u of this.units) { u.px = u.x; u.py = u.y; }
     this.hash.clear(); for (const u of this.units) if (!u.in) { const k = Math.floor(u.y / HC) * 64 + Math.floor(u.x / HC); let L = this.hash.get(k); if (!L) this.hash.set(k, (L = [])); L.push(u); }
     for (const u of this.units) if (u.hp > 0) this.unit(u);
@@ -265,7 +268,7 @@ export class Sim {
       case 'idle': case 'amove': case 'patrol': {
         if (d.heal) { if (this.heal(u, d)) return; }
         else if (d.atk && u.t !== 'villager') {
-          let e = this.valid(u, u.tgt); if (e && (o.k === 'idle' || u.hold) && Math.hypot(e.x - u.ax, e.y - u.ay) > (u.hold ? d.rng + 1.2 : 11) && o.k === 'idle') e = null; if (!e) u.tgt = 0;
+          let e = this.valid(u, u.tgt); if (e && (o.k === 'idle' || u.hold) && Math.hypot(e.x - u.ax, e.y - u.ay) > (u.hold ? d.rng + 1.2 : 11) && o.k === 'idle') e = null; if (e && e.k === 'u' && !!d.naval !== !!UNITS[e.t].naval && this.dist(u, e) > d.rng + d.r + 0.3) { e = null; u.path = null; } if (!e) u.tgt = 0; // never chase ships along the shore
           if (slot && (!e || e.k === 'b')) { const n = this.scan(u, d, o.k !== 'idle'); if (n) { e = n; if (u.tgt !== n.id) { u.tgt = n.id; u.path = null; } } }
           if (e) { u.back = true; return this.engage(u, e, d, u.hold); }
         }

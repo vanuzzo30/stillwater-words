@@ -13,15 +13,20 @@ export function aiThink(sim, p) {
   const halls = of('hall', true), pending = B.filter((b) => !b.done);
 
   // --- shelter and defence
-  const danger = p.alert && t - p.alert.t < 8 ? p.alert : null;
+  let danger = p.alert && t - p.alert.t < 8 ? p.alert : null;
+  if (danger) { // a ship out on the water is a job for ships: the town works on and soldiers stay off the beach
+    const by = sim.ents.get(danger.by); let ashore = 0; sim.near(danger.x, danger.y, 11, (u) => { if (sim.foe(o, u.o) && u.t !== 'villager' && !UNITS[u.t].wild && !UNITS[u.t].naval) ashore++; });
+    if (by && by.k === 'u' && UNITS[by.t].naval && !ashore) { const f = ships.filter((u) => UNITS[u.t].tags.includes('mil') && !u.tgt); if (f.length) sim.cmd(o, { k: 'amove', ids: f.map((u) => u.id), x: by.x, y: by.y }); danger = null; }
+  }
   let big = false;
   const soldiers = army.filter((u) => !u.in && !UNITS[u.t].heal && !(S.mode === 'leader' && UNITS[u.t].hero && !danger));
   if (danger) {
-    const home = soldiers.filter((u) => !a.squad.includes(u.id) || Math.hypot(u.x - danger.x, u.y - danger.y) < 25);
+    const here = sim.compAt(...sim.freeNear(danger.x, danger.y, o)), home = soldiers.filter((u) => sim.compAt(u.x, u.y) === here && (!a.squad.includes(u.id) || Math.hypot(u.x - danger.x, u.y - danger.y) < 25));
     const free = home.filter((u) => !u.tgt); if (free.length) sim.cmd(o, { k: 'amove', ids: free.map((u) => u.id), x: danger.x, y: danger.y });
-    let foes = 0; sim.near(danger.x, danger.y, 9, (u) => { if (sim.foe(o, u.o) && u.t !== 'villager' && !UNITS[u.t].wild) foes++; });
+    let foes = 0; sim.near(danger.x, danger.y, 9, (u) => { if (sim.foe(o, u.o) && u.t !== 'villager' && !UNITS[u.t].wild && !UNITS[u.t].naval) foes++; });
     big = foes > 5 && foes > home.length * 0.7;
-    if (D.smart && !p.bell && foes > 3 && foes > home.length * 1.5 && halls.length) { sim.cmd(o, { k: 'bell' }); a.bellAt = t; }
+    if (p.bell && t - a.bellAt > 45) sim.cmd(o, { k: 'bell' }); // nobody can hide for ever
+    else if (D.smart && !p.bell && t - (a.bellAt || -99) > 90 && foes > 3 && foes > home.length * 1.5 && halls.length) { sim.cmd(o, { k: 'bell' }); a.bellAt = t; }
     if (!D.smart && foes < 3 && !home.length) for (const v of vill.filter((v) => !v.in && Math.hypot(v.x - danger.x, v.y - danger.y) < 7).slice(0, 5)) if (v.ord.k !== 'attack') sim.cmd(o, { k: 'attack', ids: [v.id], id: danger.by });
   } else if (p.bell && t - a.bellAt > 12) sim.cmd(o, { k: 'bell' });
 
@@ -55,7 +60,9 @@ export function aiThink(sim, p) {
   const cnt = (x) => B.filter((b) => b.t === x).length, open = (x) => pending.some((b) => b.t === x), hx = hall.x, hy = hall.y;
   const popmax = sim.eco(o).popmax, coming = pending.reduce((n, b) => n + BUILDINGS[b.t].pop, 0);
   const home = sim.compAt(...sim.freeNear(hx, hy + hall.s, o));
-  const dock = () => { let best = null, bd = 1e9; const s = BUILDINGS.dock.s; for (let y = -24; y <= 24; y++) for (let x = -24; x <= 24; x++) { const X = Math.floor(hx) + x, Y = Math.floor(hy) + y, d = x * x + y * y; if (d >= bd || !sim.canPlace(o, 'dock', X, Y)) continue; const w = sim.scomp[Y * S.N + X]; if (sim.scompSize[w] < 60 || !sim.shore(X + 1.5, Y + 1.5, 3, home)) continue; bd = d; best = [X, Y]; } if (!best) { a.naval = false; return false; } a.bx = best[0]; a.by = best[1]; const v = builders(3).map((u) => u.id); return v.length && sim.cmd(o, { k: 'build', ids: v, t: 'dock', x: best[0], y: best[1], queue: false }); };
+  // water that leads to an enemy shore, not a pond
+  const leads = {}, open2 = (w) => (leads[w] ??= sim.blds.some((e) => sim.foe(o, e.o) && (e.t === 'hall' || e.t === 'stronghold' || e.t === 'barracks') && sim.shore(e.x, e.y, 48, sim.sides(e)[0], w)));
+  const dock = (strict = true) => { let best = null, bd = 1e9; const s = BUILDINGS.dock.s; for (let y = -24; y <= 24; y++) for (let x = -24; x <= 24; x++) { const X = Math.floor(hx) + x, Y = Math.floor(hy) + y, d = x * x + y * y; if (d >= bd || !sim.canPlace(o, 'dock', X, Y)) continue; const w = sim.scomp[Y * S.N + X]; if (sim.scompSize[w] < 60 || (strict && !open2(w)) || !sim.shore(X + 1.5, Y + 1.5, 3, home)) continue; bd = d; best = [X, Y]; } if (!best) { a.naval = false; return false; } a.bx = best[0]; a.by = best[1]; const v = builders(3).map((u) => u.id); return v.length && sim.cmd(o, { k: 'build', ids: v, t: 'dock', x: best[0], y: best[1], queue: false }); };
   const plan = () => {
     if (!halls.length && !open('hall')) return place('hall', hx, hy, 2, 12, 6);
     if (p.cap + coming < popmax && p.cap + coming - p.pop < 4 + vill.length / 7 && pending.filter((b) => b.t === 'house').length < 2) return place('house', hx, hy, 6, 16);
@@ -64,8 +71,8 @@ export function aiThink(sim, p) {
       const w = vill.filter((v) => v.ord.k === 'gather' && v.ord.t === r); if (w.length < 3 || open(type)) continue; const e = sim.res.get(w[w.length >> 1].ord.id); if (!e) continue;
       let d = 99; for (const b of B) if (BUILDINGS[b.t].drop.includes(RES_KIND[r])) d = Math.min(d, sim.dist(e, b)); if (d > 5.5) return place(type, e.x, e.y, 1.5, 4.5, 1, 0);
     }
-    if (a.naval == null) a.naval = !!(MAPS[S.cfg.map]?.naval || sim.blds.some((b) => sim.foe(o, b.o) && sim.compAt(...sim.freeNear(b.x, b.y + b.s, o)) !== home));
-    if (a.naval && vill.length >= 12 && cnt('dock') < (p.age > 2 && p.res.w > 500 ? 2 : 1) && !open('dock') && can(sim.st(o, 'dock').cost)) { if (dock()) return true; }
+    if (a.naval == null) a.naval = !!(MAPS[S.cfg.map]?.naval || sim.blds.some((b) => sim.foe(o, b.o) && !sim.sides(b).includes(home)));
+    if (a.naval && vill.length >= 12 && cnt('dock') < (p.age > 2 && p.res.w > 500 ? 2 : 1) && !open('dock') && can(sim.st(o, 'dock').cost)) { if (dock() || (cnt('dock') < 1 && dock(false))) return true; }
     const V = vill.length, fields = cnt('field'), foodW = vill.filter((v) => v.ord.k === 'gather' && v.ord.t === 'field').length;
     const berries = sim.findRes('berry', hx, hy, 17), wantF = Math.round(V * RATIO[p.age].f) - (berries ? 5 : 0);
     if (!open('field') && fields < wantF && fields - foodW < 2) { const c = of('granary', true)[0]; const h = c && fields % 9 > 5 ? c : halls[fields % Math.max(1, halls.length)] || hall; if (place('field', h.x, h.y, 3, 9, 1, 0)) return true; }
@@ -115,8 +122,8 @@ export function aiThink(sim, p) {
 
   // --- waves
   a.squad = a.squad.filter((id) => sim.ents.get(id)); const idle = soldiers.filter((u) => !a.squad.includes(u.id) && (!a.naval || sim.compAt(u.x, u.y) === home));
-  const land = (b) => (b.comp ??= sim.compAt(...sim.freeNear(b.x, b.y + b.s, b.o)));
-  const target = (any, c = hall) => { let best = null, bd = 1e9; for (const b of sim.blds) if (sim.foe(o, b.o) && !BUILDINGS[b.t].wall && b.t !== 'field' && b.t !== 'dock' && (any || land(b) === sim.compAt(c.x, c.k === 'b' ? c.y + c.s : c.y) || (c === hall && land(b) === home))) { const d = Math.hypot(b.x - c.x, b.y - c.y) - (b.t === 'hall' ? 4 : 0); if (d < bd) { bd = d; best = b; } } return best; };
+  const at = (c) => (c.k === 'b' ? home : sim.compAt(c.x, c.y));
+  const target = (any, c = hall) => { let best = null, bd = 1e9; for (const b of sim.blds) if (sim.foe(o, b.o) && !BUILDINGS[b.t].wall && b.t !== 'field' && b.t !== 'dock' && (any || sim.sides(b).includes(at(c)))) { const d = Math.hypot(b.x - c.x, b.y - c.y) - (b.t === 'hall' ? 4 : 0); if (d < bd) { bd = d; best = b; } } return best; };
   // an ally asks for something
   if (a.ask) {
     const q = a.ask; a.ask = null; let yes = false;
@@ -126,24 +133,33 @@ export function aiThink(sim, p) {
     sim.emit('reply', { id: 0, t: '', o, x: 0, y: 0 }, { to: q.from, yes, what: q.what });
   }
   // --- boats: fishing, patrols, and carrying the army to other shores
-  const D0 = of('dock', true)[0];
+  const docks = of('dock', true), D0 = docks.find((b) => open2(sim.scomp[b.ty * S.N + b.tx])) || docks[0];
   if (D0) {
     const by = (x) => ships.filter((u) => u.t === x), fish = by('fisher'), ferries = by('ferry'), fleet = ships.filter((u) => UNITS[u.t].tags.includes('mil')), q = (x) => B.reduce((n, b) => n + b.q.filter((z) => z.id === x).length, 0), over = !target() && target(true); a.over = !!over;
     const buy = (x, n) => by(x).length + q(x) < n && D0.q.length < 2 && UNITS[x].age <= p.age && can(sim.st(o, x).cost, x === 'ferry' ? {} : save) && sim.cmd(o, { k: 'train', b: D0.id, t: x });
     if (sim.findRes('fish', D0.x, D0.y, 26)) buy('fisher', D.smart ? 5 : 3); if (over && army.length > 7) buy('ferry', Math.min(3, 1 + Math.floor(army.length / 14))); buy('galley', p.age < 2 ? 0 : D.smart ? 3 + p.age : 2); if (p.age > 2) buy('ramship', 2);
     for (const f of fish) if (f.ord.k === 'idle') { const e = sim.findRes('fish', f.x, f.y, 30); if (e) sim.cmd(o, { k: 'gather', ids: [f.id], id: e.id }); }
-    const V = a.sail;
+    const V = a.sail, away = {}; for (const u of army) if (!u.in && u.ord.k === 'idle' && !u.tgt && !a.squad.includes(u.id)) { const c = sim.compAt(u.x, u.y); if (c && c !== home) (away[c] ||= []).push(u); }
+    const lost = Object.values(away).sort((m, n) => n.length - m.length)[0], sea = sim.scomp[D0.ty * S.N + D0.tx], beach = () => { const x = D0.x + (sim.rand() - 0.5) * 8, y = D0.y + (sim.rand() - 0.5) * 8; return sim.shore(x, y, 10, home, sea) || sim.shore(x, y, 32, home, sea); };
+    // the nearest enemy town a boat can really reach
+    const invade = () => { const seen = new Set(); for (const e of sim.blds.filter((b) => sim.foe(o, b.o) && !BUILDINGS[b.t].wall && b.t !== 'field' && b.t !== 'dock').sort((m, n) => Math.hypot(m.x - D0.x, m.y - D0.y) - Math.hypot(n.x - D0.x, n.y - D0.y))) { const c = sim.sides(e)[0]; if (!c || seen.has(c) || seen.size > 5) continue; seen.add(c); const L = sim.shore(e.x, e.y, 28, c, sea) || sim.shore(e.x, e.y, 48, c, sea); if (L) return { L, e }; } return null; };
+    if (lost) { a.over = true; buy('ferry', 1); }
+    if (!V && lost && ferries.length && t > (a.fetchAt || 0)) { // bring home soldiers left behind on another shore, or take them on to the enemy
+      a.fetchAt = t + 40; const s = sim.shore(lost[0].x, lost[0].y, 20, at(lost[0]), sea), go = lost.length > 7 ? invade() : null, L = go ? go.L : beach();
+      if (s && L) { const f = ferries.slice(0, Math.ceil(lost.length / 12)).map((u) => u.id); a.sail = { st: 'load', t, wait: 130, men: lost.slice(0, f.length * 12).map((u) => u.id), f, s, L, e: go ? go.e.id : 0, home: !go }; sim.cmd(o, { k: 'move', ids: f, x: s.sea[0], y: s.sea[1] }); sim.cmd(o, { k: 'move', ids: a.sail.men, x: s.land[0], y: s.land[1] }); }
+    } else
     if (!V && over && ferries.length && t > a.attackAt && !big && idle.length >= Math.min(a.wave, limit * 0.7, 12)) {
-      const s = sim.shore(D0.x + (sim.rand() - 0.5) * 8, D0.y + (sim.rand() - 0.5) * 8, 9, home, sim.scomp[D0.ty * S.N + D0.tx]), e = over, L = s && sim.shore(e.x, e.y, 24, land(e), s.sc);
-      if (L) { const men = idle.filter((u) => sim.compAt(u.x, u.y) === home).slice(0, ferries.length * 12); a.sail = { st: 'load', t, men: men.map((u) => u.id), f: ferries.map((f) => f.id), s, L, e: e.id }; sim.cmd(o, { k: 'move', ids: a.sail.f, x: s.sea[0], y: s.sea[1] }); sim.cmd(o, { k: 'move', ids: a.sail.men, x: s.land[0], y: s.land[1] }); } else a.attackAt = t + 90;
+      const s = beach(), go = s && invade();
+      if (go) { const { L, e } = go; const men = idle.filter((u) => sim.compAt(u.x, u.y) === home).slice(0, ferries.length * 12); a.sail = { st: 'load', t, men: men.map((u) => u.id), f: ferries.map((f) => f.id), s, L, e: e.id }; sim.cmd(o, { k: 'move', ids: a.sail.f, x: s.sea[0], y: s.sea[1] }); sim.cmd(o, { k: 'move', ids: a.sail.men, x: s.land[0], y: s.land[1] }); } else a.attackAt = t + 90;
     } else if (V) {
       const F = V.f.map((i) => sim.ents.get(i)).filter(Boolean), M = V.men.map((i) => sim.ents.get(i)).filter(Boolean);
       if (!F.length || !M.length) { a.sail = null; a.attackAt = t + 100; }
-      else if (V.st === 'load') { const wait = M.filter((u) => !u.in); let k = 0; for (const f of F) { const room = 12 - f.cargo.length, g = wait.slice(k, k + room); k += room; const h = g.filter((u) => !(u.ord.k === 'board' && u.ord.id === f.id)); if (h.length && Math.hypot(f.x - V.s.sea[0], f.y - V.s.sea[1]) < 5) sim.cmd(o, { k: 'board', ids: h.map((u) => u.id), id: f.id }); } if (!wait.length || t - V.t > 60) { V.men = M.filter((u) => u.in).map((u) => u.id); if (!V.men.length) { a.sail = null; a.attackAt = t + 60; } else { V.st = 'sail'; V.t = t; sim.cmd(o, { k: 'land', ids: V.f, x: V.L.land[0], y: V.L.land[1] }); if (fleet.length) sim.cmd(o, { k: 'amove', ids: fleet.map((u) => u.id), x: V.L.sea[0], y: V.L.sea[1] }); } } }
-      else { const out = M.filter((u) => !u.in); if (out.length === M.length || t - V.t > 150) { a.squad = [...new Set([...a.squad, ...out.map((u) => u.id)])]; a.size = Math.max(a.size || 0, a.squad.length); a.abroad = true; a.sail = null; a.attackAt = t + (D.smart > 1 ? 50 : 100); a.wave += D.grow; sim.cmd(o, { k: 'move', ids: V.f, x: V.s.sea[0], y: V.s.sea[1] }); } else for (const f of F) if (f.cargo.length && f.ord.k === 'idle') sim.cmd(o, { k: 'land', ids: [f.id], x: V.L.land[0], y: V.L.land[1] }); }
+      else if (V.st === 'load') { const wait = M.filter((u) => !u.in); let k = 0; for (const f of F) { const room = 12 - f.cargo.length, g = wait.slice(k, k + room); k += room; const h = g.filter((u) => !(u.ord.k === 'board' && u.ord.id === f.id)); if (h.length && Math.hypot(f.x - V.s.sea[0], f.y - V.s.sea[1]) < 5) sim.cmd(o, { k: 'board', ids: h.map((u) => u.id), id: f.id }); } if (!wait.length || t - V.t > (V.wait || 60)) { V.men = M.filter((u) => u.in).map((u) => u.id); if (!V.men.length) { a.sail = null; a.attackAt = t + 60; } else { V.st = 'sail'; V.t = t; sim.cmd(o, { k: 'land', ids: V.f, x: V.L.land[0], y: V.L.land[1] }); if (fleet.length) sim.cmd(o, { k: 'amove', ids: fleet.map((u) => u.id), x: V.L.sea[0], y: V.L.sea[1] }); } } }
+      else { const out = M.filter((u) => !u.in); if (out.length === M.length || t - V.t > 150) { if (!V.home) { a.squad = [...new Set([...a.squad, ...out.map((u) => u.id)])]; a.size = Math.max(a.size || 0, a.squad.length); a.abroad = true; a.attackAt = t + (D.smart > 1 ? 50 : 100); a.wave += D.grow; } a.sail = null; sim.cmd(o, { k: 'move', ids: V.f, x: V.s.sea[0], y: V.s.sea[1] }); } else for (const f of F) if (f.cargo.length && f.ord.k === 'idle') sim.cmd(o, { k: 'land', ids: [f.id], x: V.L.land[0], y: V.L.land[1] }); }
     } else if (fleet.length >= (D.smart ? 4 : 6)) { const e = sim.blds.filter((b) => b.t === 'dock' && sim.foe(o, b.o)).sort((m, n) => Math.hypot(m.x - D0.x, m.y - D0.y) - Math.hypot(n.x - D0.x, n.y - D0.y))[0], f = fleet.filter((u) => u.ord.k === 'idle' && !u.tgt); if (e && f.length > 2) sim.cmd(o, { k: 'amove', ids: f.map((u) => u.id), x: e.x, y: e.y }); }
   }
   if (!a.squad.length) a.abroad = false;
+  if (!a.abroad && a.squad.length && a.squad.length < Math.max(3, a.size * 0.4) && idle.length >= Math.min(a.wave, limit * 0.7) && !danger) { a.squad = []; a.attackAt = Math.min(a.attackAt, t - 1); idle.push(...soldiers.filter((u) => !idle.includes(u) && at(u) === home)); } // stragglers of an old attack join the next one
   if (!a.squad.length && target() && t > a.attackAt && idle.length >= Math.min(a.wave, limit * 0.8) && !danger) {
     a.squad = idle.map((u) => u.id); for (const u of army) if (UNITS[u.t].heal) a.squad.push(u.id); a.size = a.squad.length; a.wave += D.grow; const e = target(); if (e) sim.cmd(o, { k: 'amove', ids: a.squad, x: e.x, y: e.y });
   } else if (a.squad.length) {
@@ -151,6 +167,7 @@ export function aiThink(sim, p) {
     if (!a.abroad && us.length < a.size * 0.3 && (D.smart === 0 || foes > mates)) { sim.cmd(o, { k: 'move', ids: a.squad, x: a.gx, y: a.gy }); a.squad = []; a.attackAt = t + (D.smart === 2 ? 70 : D.smart ? 110 : 200); }
     else { const e = target(false, c), free = {}; for (const u of us) if (u.ord.k === 'idle' && !u.tgt && !u.in) (free[sim.compAt(u.x, u.y)] ||= []).push(u); for (const k in free) { const L = free[k], e = target(false, L[0]); if (e) sim.cmd(o, { k: 'amove', ids: L.map((u) => u.id), x: e.x, y: e.y }); else if (+k !== home) a.squad = a.squad.filter((id) => !L.some((u) => u.id === id)); } if (D.smart > 1 && idle.length > 7 && !danger && !a.abroad) { const n = idle.map((u) => u.id); a.squad.push(...n); if (e) sim.cmd(o, { k: 'amove', ids: n, x: e.x, y: e.y }); } }
   }
+  if (a.wave > limit) a.wave = Math.max(limit, 4);
   // hold a standing-stone site when there are hands to spare
   const oath = S.mode === 'stones'; if ((D.smart || oath) && (p.age > 1 || oath) && t > (a.siteAt || 0) && idle.length > (oath ? 2 : 4) && !danger) { a.siteAt = t + (oath ? 25 : 45); const s = S.sites.filter((q) => (q.o < 0 || sim.foe(o, q.o)) && sim.compAt(q.x + 2.5, q.y) === home).sort((m, n) => Math.hypot(m.x - hx, m.y - hy) - Math.hypot(n.x - hx, n.y - hy))[0]; if (s) sim.cmd(o, { k: 'amove', ids: idle.slice(0, oath ? Math.max(5, Math.ceil(idle.length * 0.6)) : 4).map((u) => u.id), x: s.x, y: s.y }); }
 }
