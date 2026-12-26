@@ -137,13 +137,13 @@ export function aiThink(sim, p) {
   if (D0) {
     const by = (x) => ships.filter((u) => u.t === x), fish = by('fisher'), ferries = by('ferry'), fleet = ships.filter((u) => UNITS[u.t].tags.includes('mil')), q = (x) => B.reduce((n, b) => n + b.q.filter((z) => z.id === x).length, 0), over = !target() && target(true); a.over = !!over;
     const buy = (x, n) => by(x).length + q(x) < n && D0.q.length < 2 && UNITS[x].age <= p.age && can(sim.st(o, x).cost, x === 'ferry' ? {} : save) && sim.cmd(o, { k: 'train', b: D0.id, t: x });
-    if (sim.findRes('fish', D0.x, D0.y, 26)) buy('fisher', D.smart ? 5 : 3); if (over && army.length > 7) buy('ferry', Math.min(3, 1 + Math.floor(army.length / 14))); buy('galley', p.age < 2 ? 0 : D.smart ? 3 + p.age : 2); if (p.age > 2) buy('ramship', 2);
+    const wait = a.lost && !ferries.length; if (!wait && sim.findRes('fish', D0.x, D0.y, 26)) buy('fisher', D.smart ? 5 : 3); if (over && army.length > 7) buy('ferry', Math.min(3, 1 + Math.floor(army.length / 14))); buy('galley', p.age < 2 || wait ? 0 : D.smart ? 3 + p.age : 2); if (p.age > 2) buy('ramship', 2);
     for (const f of fish) if (f.ord.k === 'idle') { const e = sim.findRes('fish', f.x, f.y, 30); if (e) sim.cmd(o, { k: 'gather', ids: [f.id], id: e.id }); }
     const V = a.sail, away = {}; for (const u of army) if (!u.in && u.ord.k === 'idle' && !u.tgt && !a.squad.includes(u.id)) { const c = sim.compAt(u.x, u.y); if (c && c !== home) (away[c] ||= []).push(u); }
     const lost = Object.values(away).sort((m, n) => n.length - m.length)[0], sea = sim.scomp[D0.ty * S.N + D0.tx], beach = () => { const x = D0.x + (sim.rand() - 0.5) * 8, y = D0.y + (sim.rand() - 0.5) * 8; return sim.shore(x, y, 10, home, sea) || sim.shore(x, y, 32, home, sea); };
     // the nearest enemy town a boat can really reach
     const invade = () => { const seen = new Set(); for (const e of sim.blds.filter((b) => sim.foe(o, b.o) && !BUILDINGS[b.t].wall && b.t !== 'field' && b.t !== 'dock').sort((m, n) => Math.hypot(m.x - D0.x, m.y - D0.y) - Math.hypot(n.x - D0.x, n.y - D0.y))) { const c = sim.sides(e)[0]; if (!c || seen.has(c) || seen.size > 5) continue; seen.add(c); const L = sim.shore(e.x, e.y, 28, c, sea) || sim.shore(e.x, e.y, 48, c, sea); if (L) return { L, e }; } return null; };
-    if (lost) { a.over = true; buy('ferry', 1); }
+    a.lost = !!lost; if (lost) { a.over = true; buy('ferry', 1); }
     if (!V && lost && ferries.length && t > (a.fetchAt || 0)) { // bring home soldiers left behind on another shore, or take them on to the enemy
       a.fetchAt = t + 40; const s = sim.shore(lost[0].x, lost[0].y, 20, at(lost[0]), sea), go = lost.length > 7 ? invade() : null, L = go ? go.L : beach();
       if (s && L) { const f = ferries.slice(0, Math.ceil(lost.length / 12)).map((u) => u.id); a.sail = { st: 'load', t, wait: 130, men: lost.slice(0, f.length * 12).map((u) => u.id), f, s, L, e: go ? go.e.id : 0, home: !go }; sim.cmd(o, { k: 'move', ids: f, x: s.sea[0], y: s.sea[1] }); sim.cmd(o, { k: 'move', ids: a.sail.men, x: s.land[0], y: s.land[1] }); }
