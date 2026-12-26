@@ -11,6 +11,7 @@ An original 3D medieval real-time strategy game that runs in the browser. No bui
 - Four goals: conquest, holding standing stones, protecting a leader, or surviving waves of raiders
 - A seven-mission campaign that starts with a tutorial
 - Docks, fishing, ferries and warships; deer to hunt and wolves to avoid; day, night and weather
+- Spectator mode: watch computer players fight with the whole map in view, at up to eight times speed
 - Formations, patrols, three save slots, achievements and a record for each nation
 
 ## Where things are

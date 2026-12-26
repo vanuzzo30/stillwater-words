@@ -44,6 +44,7 @@ button:disabled{opacity:.45;cursor:default}select,input,textarea{font:inherit;co
 #ed{position:fixed;inset:0;background:var(--bg);display:grid;grid-template-columns:380px minmax(0,1fr);touch-action:auto}#ed-side{overflow-y:auto;touch-action:pan-y;padding:20px;display:flex;flex-direction:column;gap:12px}#ed-side>*{flex:none}#ed h2{font-size:40px}#ed h3{font-size:25px}#ed label{display:block;font-weight:700;font-size:15px}#ed .row{display:flex;gap:6px;margin-bottom:4px}#ed .row button{flex:1}#ed .row button+button[data-x]{flex:none}#ed-pad{display:grid;place-items:center;padding:12px;background:#1a1220}#ed-map{width:min(100%,calc(100vh - 24px));aspect-ratio:1;touch-action:none;cursor:crosshair;border-radius:6px}
 #say{position:absolute;left:50%;bottom:246px;transform:translateX(-50%);width:min(560px,92vw);text-align:left;background:var(--bg);padding:12px 18px;line-height:1.3;font-size:18px}#say b{color:var(--hot);font-size:17px}#say p{margin:2px 0 0}
 .pal{border-top:1px solid var(--ln);padding:12px 0}.pal h3{font-size:26px}.pal i{display:inline-block;width:16px;height:16px;border-radius:4px;margin-right:8px}.pal .row{align-items:center;margin-top:8px}.pal .row button{padding:6px 10px}.pal .row svg{margin-right:5px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;flex:none}#steps table{width:100%;margin-top:4px;border-collapse:collapse;font-variant-numeric:tabular-nums}#steps th{font-size:13px;font-weight:500;color:var(--dim)}#steps th,#steps td{padding:3px 0 3px 4px;text-align:right;border:0}#steps td:first-child{text-align:left;padding-left:0}#steps td button{min-height:32px;padding:3px 8px;font-size:15px;display:flex;align-items:center;text-align:left;line-height:1.1}#steps tr.out{opacity:.5}
 /* in game */
 #hud{position:fixed;inset:0;pointer-events:none}#hud>*{pointer-events:auto}
 #top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:4px 16px;padding:5px 10px;background:var(--bg);font-weight:700;font-variant-numeric:tabular-nums;font-size:17px;white-space:nowrap}
@@ -93,14 +94,15 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;marg
   <form onsubmit="return false">
     <div id="opts" tabindex="0" aria-label="Match options">
     <header><h1>Hearthmarch</h1><p>Raise a town, march through four ages, and outlast your rivals.</p></header>
-    <nav id="pages" aria-label="Start screen"><button type="button" data-p="play">Skirmish</button><button type="button" data-p="story">Campaign</button><button type="button" data-p="maps">Map editor</button><button type="button" data-p="marks">Records</button><button type="button" data-p="saves">Saves</button></nav>
+    <nav id="pages" aria-label="Start screen"><button type="button" data-p="play">Skirmish</button><button type="button" data-p="watch">Watch</button><button type="button" data-p="story">Campaign</button><button type="button" data-p="maps">Map editor</button><button type="button" data-p="marks">Records</button><button type="button" data-p="saves">Saves</button></nav>
     <div data-page="play">
-      <fieldset><legend>Your nation</legend><div class="opts" id="o-nation"></div><p class="note" id="n-nation"></p></fieldset>
+      <p id="n-watch" hidden>Sit back and watch computer players fight it out. You see the whole map, and nobody waits for your orders.</p>
+      <fieldset><legend id="l-nation">Your nation</legend><div class="opts" id="o-nation"></div><p class="note" id="n-nation"></p></fieldset>
       <fieldset><legend>Goal</legend><div class="opts pair" id="o-mode"></div><p class="note" id="n-mode"></p></fieldset>
       <fieldset><legend>Difficulty</legend><div class="opts four" id="o-diff"></div><p class="note" id="n-diff"></p></fieldset>
       <fieldset><legend>Map</legend><div class="opts maps" id="o-map"></div><p class="note" id="n-map"></p></fieldset>
-      <fieldset><legend>Other players</legend><div id="o-riv"></div><p class="note" id="n-riv"></p></fieldset>
-      <div class="two"><fieldset><legend>Map size</legend><div class="opts" id="o-size"></div></fieldset><fieldset><legend>Your colour</legend><div id="swatch"></div></fieldset></div>
+      <fieldset><legend id="l-riv">Other players</legend><div id="o-riv"></div><p class="note" id="n-riv"></p></fieldset>
+      <div class="two"><fieldset><legend>Map size</legend><div class="opts" id="o-size"></div></fieldset><fieldset><legend id="l-color">Your colour</legend><div id="swatch"></div></fieldset></div>
     </div>
     <div data-page="story" hidden><h2>The Ashen Winter</h2><div id="n-story"></div><fieldset><legend>Difficulty</legend><div class="opts four" id="o-sdiff"></div></fieldset><fieldset><legend>Missions</legend><div id="o-story"></div></fieldset></div>
     <div data-page="marks" id="o-marks" hidden></div>
@@ -115,7 +117,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;marg
   <div id="top"><div id="stats"></div><span class="sp"></span><span id="clock"></span><button id="b-speed" data-a="speed" title="Game speed (+ and -)">1×</button><button id="b-pause" data-a="pause" title="Pause (P)">Pause</button><button id="b-menu" data-a="menu">Menu</button></div>
   <div id="steps"></div><div id="toast" role="status"></div>
   <button id="say" hidden></button>
-  <div id="tools"><button id="b-hero" hidden>Hero</button><button id="b-ally" hidden>Allies</button><button id="b-idle">Idle villagers</button><button id="b-army">All soldiers</button><button id="b-box" aria-pressed="false">Box select</button><button id="b-none">Deselect</button></div>
+  <div id="tools"><button id="b-hero" hidden>Hero</button><button id="b-ally" hidden>Allies</button><button id="b-cam" aria-pressed="false" hidden>Follow the action</button><button id="b-idle">Idle villagers</button><button id="b-army">All soldiers</button><button id="b-box" aria-pressed="false">Box select</button><button id="b-none">Deselect</button></div>
   <div id="mini"><div><canvas id="map" aria-label="Minimap"></canvas></div></div>
   <div id="panel"><div id="info"></div><div id="cmds"><div id="tabs"></div><div id="grid"></div></div></div>
   <div id="mode" hidden></div><div id="box" hidden></div><div id="tip" hidden></div>

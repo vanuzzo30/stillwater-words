@@ -384,7 +384,8 @@ export class Sim {
     while (sp > 0 && u.path.length) {
       const [x, y] = u.path[0], dx = x - u.x, dy = y - u.y, D = Math.hypot(dx, dy); if (D > 0.01) u.dir = Math.atan2(dx, dy);
       const s = Math.min(D, sp), nx = D ? u.x + (dx / D) * s : x, ny = D ? u.y + (dy / D) * s : y;
-      if (this.blocked(nx, ny, u.o, nav) && !this.blocked(u.x, u.y, u.o, nav)) { u.path = null; u.moving = false; return; }
+      if (this.blocked(nx, ny, u.o, nav) && !this.blocked(u.x, u.y, u.o, nav)) { const cx = Math.floor(u.x) + 0.5, cy = Math.floor(u.y) + 0.5; if (!u.fix && Math.hypot(cx - u.x, cy - u.y) > 0.05) { u.fix = 1; u.path.unshift([cx, cy]); return; } // caught on a corner: back to the middle of the tile, and if that fails find a new way
+        u.fix = 0; u.path = null; u.moving = false; return; }
       u.x = nx; u.y = ny; sp -= s; if (s >= D - 1e-6) u.path.shift(); else break;
     }
   }
@@ -518,15 +519,15 @@ export class Sim {
     const S = this.S; if (S.over) return;
     if (S.mode === 'stones') { for (const s of S.sites) if (s.o >= 0 && S.players[s.o].alive) { const t = S.players[s.o].team; S.points[t] = (S.points[t] || 0) + dt; if (S.points[t] >= STONE_GOAL && !S.cfg.mission) S.over = { team: t, how: 'stones' }; } }
     if (S.mode === 'leader') for (const p of S.players) if (p.alive && !p.wild && !p.raider && !this.units.some((u) => u.o === p.id && UNITS[u.t].hero)) this.defeat(p);
-    if (S.mode === 'survival') { const W = S.wave, total = S.cfg.waves || WAVES, r = S.players.find((p) => p.raider); if (r && W.n < total && S.t >= W.next) { W.n++; W.next = S.t + Math.max(70, 115 - W.n * 2); this.raid(r, W.n, W.n === total); } if (r && W.n >= total && !S.cfg.mission && !this.units.some((u) => u.o === r.id)) S.over = { team: this.real[0].team, how: 'survival' }; }
+    if (S.mode === 'survival') { const W = S.wave, total = S.cfg.waves || WAVES, r = S.players.find((p) => p.raider); if (r && W.n < total && S.t >= W.next) { W.n++; W.next = S.t + Math.max(70, 115 - W.n * 2); this.raid(r, W.n, W.n === total); } if (r && W.n >= total && !S.cfg.mission && !this.units.some((u) => u.o === r.id && (S.t < W.next + 120 || this.blds.some((b) => b.o !== r.id && Math.hypot(b.x - u.x, b.y - u.y) < 14)))) S.over = { team: this.real[0].team, how: 'survival' }; }
     for (const p of S.players) if (p.raider && S.tick % 20 === 0) { const idle = this.units.filter((u) => u.o === p.id && u.ord.k === 'idle' && !u.tgt); for (const u of idle) { let b = null, bd = 1e9; for (const q of this.blds) if (this.foe(p.id, q.o) && !BUILDINGS[q.t].wall && q.t !== 'field' && !BUILDINGS[q.t].water) { const D = Math.hypot(q.x - u.x, q.y - u.y); if (D < bd) { bd = D; b = q; } } if (b) this.start(u, { k: 'amove', x: b.x, y: b.y }); } }
     if (S.cfg.mission) missionTick(this);
   }
   raid(r, n, last, force) { // a band of raiders arrives from the edge of the known world
-    const S = this.S, k = { settler: 0.6, captain: 0.9, warlord: 1.25, conqueror: 1.6 }[S.cfg.diff] || 0.9, homes = this.blds.filter((b) => this.S.players[b.o].human && b.t !== 'field'), h = homes[Math.floor(this.rand() * homes.length)]; if (!h) return; const comp = this.compAt(...this.freeNear(h.x, h.y + h.s, h.o)); let at = null;
+    const S = this.S, k = { settler: 0.6, captain: 0.9, warlord: 1.25, conqueror: 1.6 }[S.cfg.diff] || 0.9, homes = this.blds.filter((b) => (S.human < 0 ? !S.players[b.o].raider : S.players[b.o].human) && b.t !== 'field'), h = homes[Math.floor(this.rand() * homes.length)]; if (!h) return; const comp = this.compAt(...this.freeNear(h.x, h.y + h.s, h.o)); let at = null;
     for (let i = 0; i < 400 && !at; i++) { const x = 3 + this.rand() * (S.N - 6), y = 3 + this.rand() * (S.N - 6); if (this.compAt(x, y) === comp && !this.blocked(x, y, r.id) && !this.blds.some((b) => Math.hypot(b.x - x, b.y - y) < 22 - i / 40)) at = [x, y]; } if (!at) return;
     r.age = Math.min(4, 1 + Math.floor(n / 3)); const pool = ['spear', 'sword', ...(n > 2 ? ['archer', 'sword', 'skirm'] : []), ...(n > 5 ? ['lancer', NATIONS[r.nation].units[0]] : []), ...(n > 8 ? [NATIONS[r.nation].units[1]] : [])], list = Array.from({ length: force || Math.round((2.5 + n * 2) * k * Math.sqrt(this.real.length)) }, () => pool[Math.floor(this.rand() * pool.length)]); if (n % 4 === 0) list.push('ram'); if (last) list.push('h_' + r.nation);
-    for (const t of list) { const u = this.addUnit(r.id, t, at[0] + (this.rand() - 0.5) * 6, at[1] + (this.rand() - 0.5) * 6); this.start(u, { k: 'amove', x: h.x, y: h.y }); } this.emit('wave', { id: 0, t: '', o: r.id, x: at[0], y: at[1] }, { n });
+    for (const t of list) { let q = at; for (let i = 0; i < 12; i++) { const x = at[0] + (this.rand() - 0.5) * 6, y = at[1] + (this.rand() - 0.5) * 6; if (x > 2 && y > 2 && x < S.N - 2 && y < S.N - 2 && this.compAt(x, y) === comp && !this.blocked(x, y, r.id)) { q = [x, y]; break; } } const u = this.addUnit(r.id, t, q[0], q[1]); this.start(u, { k: 'amove', x: h.x, y: h.y }); } this.emit('wave', { id: 0, t: '', o: r.id, x: at[0], y: at[1] }, { n });
   }
   defeat(p) { if (!p.alive) return; p.alive = false; this.emit('defeat', { x: 0, y: 0, o: p.id }); for (const e of [...this.blds, ...this.units]) if (e.o === p.id && e.hp > 0) this.kill(e, null); for (const s of this.S.sites) if (s.o === p.id) s.o = -1; }
   victory() {
