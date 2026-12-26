@@ -40,6 +40,10 @@ function openMenu() {
   options('map', MAPS, 'map', (k, v) => `<canvas width="80" height="80"></canvas>${v.name}`); for (const b of $('o-map').children) { const g = generate(b.dataset.k, 80, 2, rngFrom({ s: 5 })), cx = b.firstChild.getContext('2d'); cx.putImageData(paintMap(cx, g.terr, 80, g.nodes, MAPS[b.dataset.k].theme), 0, 0); cx.fillStyle = '#ff5a3c'; for (const s of g.starts) { cx.beginPath(); cx.arc(s.x, s.y, 4, 0, 7); cx.fill(); } }
   menuText(); diorama();
 }
+// the options scroll wherever the pointer is, also over the village
+addEventListener('wheel', (e) => { if (!$('menu').hidden && !e.target.closest?.('#opts')) $('opts').scrollTop += e.deltaY * (e.deltaMode === 1 ? 24 : 1); }, { passive: true });
+let menuY = null; cvMenu('pointerdown', (e) => { menuY = e.clientY; }); cvMenu('pointermove', (e) => { if (menuY != null && e.pointerType !== 'mouse') { $('opts').scrollTop += menuY - e.clientY; menuY = e.clientY; } }); for (const k of ['pointerup', 'pointercancel']) cvMenu(k, () => (menuY = null));
+function cvMenu(k, f) { $('view').addEventListener(k, (e) => { if (!$('menu').hidden) f(e); }); }
 $('swatch').onclick = (e) => { const b = e.target.closest('button'); if (b) { opt.color = +b.dataset.i; saveOpts(); menuText(); diorama(); } };
 $('start').onclick = () => { snd.unlock(); const all = Object.keys(NATIONS).filter((n) => n !== opt.nation).sort(() => Math.random() - 0.5), cols = COLORS.map((_, i) => i).filter((i) => i !== opt.color), size = opt.foes === 3 && opt.size === 'small' ? 'medium' : opt.size; begin(new Sim({ map: opt.map, size, seed: (Math.random() * 1e9) | 0, players: [{ nation: opt.nation, team: 0, color: opt.color, human: true, name: 'You' }, ...all.slice(0, opt.foes).map((n, i) => ({ nation: n, diff: opt.diff, team: opt.team === 'allied' ? 1 : i + 1, color: cols[i], name: NATIONS[n].name }))] })); };
 $('cont').onclick = () => { snd.unlock(); try { begin(new Sim(null, store.get('save'))); } catch (e) { console.error(e); store.set('save', null); $('cont').hidden = true; } };
